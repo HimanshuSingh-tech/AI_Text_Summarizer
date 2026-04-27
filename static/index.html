@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Text Summarizer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #080b14;
+      --surface:   #0e1221;
+      --card:      #131726;
+      --border:    #1e2540;
+      --accent:    #6c63ff;
+      --accent2:   #a78bfa;
+      --green:     #34d399;
+      --text:      #e2e8f0;
+      --muted:     #64748b;
+      --danger:    #f87171;
+      --radius:    14px;
+      --shadow:    0 8px 32px rgba(0,0,0,.45);
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── animated background orbs ── */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(120px);
+      opacity: .18;
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::before {
+      width: 600px; height: 600px;
+      background: var(--accent);
+      top: -180px; left: -150px;
+      animation: drift 12s ease-in-out infinite alternate;
+    }
+    body::after {
+      width: 500px; height: 500px;
+      background: var(--accent2);
+      bottom: -160px; right: -120px;
+      animation: drift 15s ease-in-out infinite alternate-reverse;
+    }
+    @keyframes drift { from { transform: translate(0,0); } to { transform: translate(40px, 30px); } }
+
+    /* ── header ── */
+    header {
+      position: relative; z-index: 1;
+      padding: 22px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(14,18,33,.8);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .logo {
+      display: flex; align-items: center; gap: 12px;
+    }
+    .logo-icon {
+      width: 38px; height: 38px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    .logo-text { font-size: 1.2rem; font-weight: 700; }
+    .logo-text span { color: var(--accent2); }
+    .badge {
+      font-size: .72rem; font-weight: 600; letter-spacing: .05em;
+      padding: 4px 12px; border-radius: 99px;
+      background: rgba(108,99,255,.15); color: var(--accent2);
+      border: 1px solid rgba(108,99,255,.3);
+    }
+
+    /* ── main layout ── */
+    main {
+      position: relative; z-index: 1;
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: auto 1fr auto;
+      gap: 20px;
+      padding: 28px 36px;
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* ── controls row ── */
+    .controls {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .control-group {
+      display: flex; align-items: center; gap: 8px;
+    }
+    label { font-size: .82rem; color: var(--muted); font-weight: 500; }
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 130px; height: 4px;
+      background: var(--border);
+      border-radius: 99px; outline: none; cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px; height: 16px; border-radius: 50%;
+      background: var(--accent); cursor: pointer;
+      transition: transform .15s;
+    }
+    input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+    .range-val {
+      min-width: 28px; text-align: center;
+      font-size: .9rem; font-weight: 700; color: var(--accent2);
+    }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 9px 20px; border-radius: 10px;
+      font-family: inherit; font-size: .88rem; font-weight: 600;
+      cursor: pointer; border: none; transition: all .2s;
+      outline: none;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      box-shadow: 0 4px 18px rgba(108,99,255,.4);
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(108,99,255,.55); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-ghost {
+      background: rgba(255,255,255,.05);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover { background: rgba(255,255,255,.1); color: var(--text); }
+    .btn-copy {
+      background: rgba(52,211,153,.12); color: var(--green);
+      border: 1px solid rgba(52,211,153,.25);
+    }
+    .btn-copy:hover { background: rgba(52,211,153,.2); }
+
+    .ml-auto { margin-left: auto; }
+
+    /* ── panels ── */
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex; flex-direction: column;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .panel-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      font-size: .8rem; font-weight: 600; letter-spacing: .04em; color: var(--muted);
+    }
+    .panel-header .dot {
+      width: 8px; height: 8px; border-radius: 50%; margin-right: 7px;
+      display: inline-block;
+    }
+    .dot-input  { background: var(--accent); }
+    .dot-output { background: var(--green); }
+
+    textarea {
+      flex: 1; resize: none;
+      background: transparent; border: none; outline: none;
+      color: var(--text); font-family: inherit; font-size: .95rem; line-height: 1.7;
+      padding: 18px; caret-color: var(--accent);
+    }
+    textarea::placeholder { color: var(--muted); }
+
+    .output-area {
+      flex: 1; padding: 18px;
+      font-size: .95rem; line-height: 1.7;
+      color: var(--green); white-space: pre-wrap;
+      overflow-y: auto;
+    }
+    .output-placeholder { color: var(--muted); font-style: italic; }
+
+    /* ── stats row ── */
+    .stats-row {
+      grid-column: 1 / -1;
+      display: flex; align-items: center; gap: 24px;
+      padding: 10px 4px;
+    }
+    .stat {
+      display: flex; align-items: center; gap: 6px;
+      font-size: .8rem; color: var(--muted);
+    }
+    .stat strong { color: var(--text); font-weight: 600; }
+    .status-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--muted);
+      transition: background .3s;
+    }
+    .status-dot.active { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .status-dot.loading {
+      background: var(--accent);
+      animation: pulse 1s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.3; } }
+
+    /* ── spinner overlay ── */
+    .spinner-wrap {
+      display: none; align-items: center; justify-content: center;
+      flex: 1; flex-direction: column; gap: 14px;
+    }
+    .spinner-wrap.visible { display: flex; }
+    .spinner {
+      width: 40px; height: 40px; border-radius: 50%;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner-label { font-size: .85rem; color: var(--muted); }
+
+    /* ── error banner ── */
+    .error-banner {
+      display: none;
+      margin: 0 18px 14px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: rgba(248,113,113,.12); border: 1px solid rgba(248,113,113,.3);
+      color: var(--danger); font-size: .85rem;
+    }
+    .error-banner.visible { display: block; }
+
+    /* ── file upload row ── */
+    #fileInput { display: none; }
+
+    /* ── responsive ── */
+    @media (max-width: 768px) {
+      main { grid-template-columns: 1fr; padding: 16px; gap: 14px; }
+      .controls { gap: 10px; }
+      header { padding: 16px 20px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">✦</div>
+    <div class="logo-text">AI Text <span>Summarizer</span></div>
+  </div>
+  <span class="badge">NLTK · Extractive</span>
+</header>
+
+<main>
+  <!-- Controls -->
+  <div class="controls">
+    <div class="control-group">
+      <label for="sentRange">Sentences:</label>
+      <input type="range" id="sentRange" min="1" max="10" value="3"
+             oninput="document.getElementById('sentVal').textContent=this.value" />
+      <span class="range-val" id="sentVal">3</span>
+    </div>
+
+    <button class="btn btn-ghost" onclick="loadFile()">📂 Open File</button>
+    <button class="btn btn-ghost" onclick="clearAll()">🗑 Clear</button>
+
+    <button class="btn btn-primary ml-auto" id="summarizeBtn" onclick="runSummarize()">
+      ✦ Summarize
+    </button>
+    <input type="file" id="fileInput" accept=".txt" onchange="handleFile(event)" />
+  </div>
+
+  <!-- Input panel -->
+  <div class="panel" style="min-height:340px">
+    <div class="panel-header">
+      <span><span class="dot dot-input"></span>INPUT TEXT</span>
+      <span id="inputWordCount">0 words</span>
+    </div>
+    <textarea id="inputText" placeholder="Paste your article or long paragraph here…"
+              oninput="updateWordCount()"></textarea>
+  </div>
+
+  <!-- Output panel -->
+  <div class="panel" style="min-height:340px">
+    <div class="panel-header">
+      <span><span class="dot dot-output"></span>SUMMARY</span>
+      <button class="btn btn-copy" id="copyBtn" onclick="copyResult()" style="display:none;padding:4px 12px;font-size:.75rem;">
+        📋 Copy
+      </button>
+    </div>
+    <div class="spinner-wrap" id="spinner">
+      <div class="spinner"></div>
+      <span class="spinner-label">Analyzing text…</span>
+    </div>
+    <div class="error-banner" id="errorBanner"></div>
+    <div class="output-area" id="outputArea">
+      <span class="output-placeholder">Your summary will appear here…</span>
+    </div>
+  </div>
+
+  <!-- Stats row -->
+  <div class="stats-row">
+    <div class="stat">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusMsg">Ready</span>
+    </div>
+    <div class="stat">Input: <strong id="statInputSents">—</strong> sentences</div>
+    <div class="stat">Output: <strong id="statOutputSents">—</strong> sentences</div>
+    <div class="stat">Reduction: <strong id="statReduction">—</strong></div>
+  </div>
+</main>
+
+<script>
+  // ── word count helper ──────────────────────────────────────────────────────
+  function updateWordCount() {
+    const txt = document.getElementById('inputText').value.trim();
+    const words = txt ? txt.split(/\s+/).length : 0;
+    document.getElementById('inputWordCount').textContent = words + ' words';
+  }
+
+  // ── sentence counter (rough) ───────────────────────────────────────────────
+  function countSentences(text) {
+    return text.trim() ? text.split(/[.!?]+/).filter(s => s.trim()).length : 0;
+  }
+
+  // ── set UI status ──────────────────────────────────────────────────────────
+  function setStatus(msg, state='idle') {
+    const dot = document.getElementById('statusDot');
+    dot.className = 'status-dot' + (state === 'done' ? ' active' : state === 'loading' ? ' loading' : '');
+    document.getElementById('statusMsg').textContent = msg;
+  }
+
+  // ── show / hide spinner ────────────────────────────────────────────────────
+  function showSpinner(show) {
+    const sp = document.getElementById('spinner');
+    const oa = document.getElementById('outputArea');
+    sp.classList.toggle('visible', show);
+    oa.style.display = show ? 'none' : 'block';
+  }
+
+  // ── main summarize call ────────────────────────────────────────────────────
+  async function runSummarize() {
+    const text = document.getElementById('inputText').value.trim();
+    if (!text) { showError('Please paste or load some text first.'); return; }
+
+    const n = parseInt(document.getElementById('sentRange').value);
+    clearError();
+    showSpinner(true);
+    setStatus('Summarizing…', 'loading');
+    document.getElementById('summarizeBtn').disabled = true;
+    document.getElementById('copyBtn').style.display = 'none';
+
+    try {
+      const res = await fetch('/summarize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, sentences: n })
+      });
+      const data = await res.json();
+
+      if (!res.ok || data.error) throw new Error(data.error || 'Server error');
+
+      const summary = data.summary;
+      const out = document.getElementById('outputArea');
+      out.textContent = summary;
+
+      // stats
+      const inputSents  = countSentences(text);
+      const outputSents = countSentences(summary);
+      const pct = inputSents > 0 ? Math.round((1 - outputSents / inputSents) * 100) : 0;
+      document.getElementById('statInputSents').textContent  = inputSents;
+      document.getElementById('statOutputSents').textContent = outputSents;
+      document.getElementById('statReduction').textContent   = pct + '% shorter';
+
+      document.getElementById('copyBtn').style.display = '';
+      setStatus('Done — ' + outputSents + ' of ' + inputSents + ' sentences kept', 'done');
+    } catch (err) {
+      showError(err.message);
+      setStatus('Error', 'idle');
+    } finally {
+      showSpinner(false);
+      document.getElementById('summarizeBtn').disabled = false;
+    }
+  }
+
+  // ── copy to clipboard ──────────────────────────────────────────────────────
+  function copyResult() {
+    const txt = document.getElementById('outputArea').textContent;
+    navigator.clipboard.writeText(txt).then(() => {
+      const btn = document.getElementById('copyBtn');
+      btn.textContent = '✓ Copied!';
+      setTimeout(() => { btn.innerHTML = '📋 Copy'; }, 2000);
+    });
+  }
+
+  // ── file loading ───────────────────────────────────────────────────────────
+  function loadFile() { document.getElementById('fileInput').click(); }
+  function handleFile(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      document.getElementById('inputText').value = ev.target.result;
+      updateWordCount();
+      setStatus('Loaded: ' + file.name);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  }
+
+  // ── clear ──────────────────────────────────────────────────────────────────
+  function clearAll() {
+    document.getElementById('inputText').value = '';
+    document.getElementById('outputArea').innerHTML = '<span class="output-placeholder">Your summary will appear here…</span>';
+    document.getElementById('copyBtn').style.display = 'none';
+    document.getElementById('inputWordCount').textContent = '0 words';
+    document.getElementById('statInputSents').textContent  = '—';
+    document.getElementById('statOutputSents').textContent = '—';
+    document.getElementById('statReduction').textContent   = '—';
+    clearError();
+    setStatus('Cleared');
+  }
+
+  // ── error helpers ──────────────────────────────────────────────────────────
+  function showError(msg) {
+    const b = document.getElementById('errorBanner');
+    b.textContent = '⚠ ' + msg;
+    b.classList.add('visible');
+  }
+  function clearError() {
+    document.getElementById('errorBanner').classList.remove('visible');
+  }
+
+  // ── keyboard shortcut: Ctrl+Enter to summarize ────────────────────────────
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') runSummarize();
+  });
+</script>
+</body>
+</html>
