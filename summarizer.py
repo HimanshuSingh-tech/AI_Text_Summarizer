@@ -1,54 +1,74 @@
 import sys, argparse
+import string
+import nltk
+from nltk.corpus import stopwords
+from nltk.tokenize import word_tokenize, sent_tokenize
 
-# Dummy function to maintain compatibility with app.py and server.py
 def _ensure_nltk_resources():
-    pass
-
-_summarizer_pipeline = None
-
-def get_pipeline():
-    global _summarizer_pipeline
-    if _summarizer_pipeline is None:
-        from transformers import pipeline
-        import logging
-        import warnings
-        warnings.filterwarnings("ignore")
-        logging.getLogger("transformers").setLevel(logging.ERROR)
-        print("Loading AI model for the first time. This may take a moment...", flush=True)
-        # We use distilbart for a good balance of speed and quality
-        _summarizer_pipeline = pipeline("summarization", model="sshleifer/distilbart-cnn-12-6")
-    return _summarizer_pipeline
+    try:
+        nltk.data.find('tokenizers/punkt_tab')
+    except LookupError:
+        nltk.download('punkt_tab')
+    try:
+        nltk.data.find('corpora/stopwords')
+    except LookupError:
+        nltk.download('stopwords')
 
 def summarise(text, n=3):
     """
-    Generate an abstractive summary using Hugging Face Transformers.
+    Generate an extractive summary using NLTK.
     """
     if not text.strip():
         return ""
+        
+    _ensure_nltk_resources()
     
-    # We map the UI "sentences" parameter (n) to max length in tokens.
-    # Typically 1 sentence ~ 20 tokens.
-    target_max = max(30, n * 25)
-    target_min = max(5, n * 10)
+    stop_words = set(stopwords.words("english"))
+    words = word_tokenize(text)
     
-    # Count words safely to prevent model from crashing on tiny texts
-    input_length = len(text.split())
-    if input_length < target_min:
-        return text 
+    # Compute normalized word frequencies
+    freq_table = dict()
+    for word in words:
+        word = word.lower()
+        if word in stop_words or word in string.punctuation:
+            continue
+        if word in freq_table:
+            freq_table[word] += 1
+        else:
+            freq_table[word] = 1
+            
+    # Normalize frequencies
+    if freq_table:
+        max_freq = max(freq_table.values())
+        for word in freq_table:
+            freq_table[word] = freq_table[word] / max_freq
+            
+    sentences = sent_tokenize(text)
     
-    target_max = min(target_max, input_length)
-    target_min = min(target_min, int(input_length * 0.5))
-
-    pipe = get_pipeline()
-    try:
-        result = pipe(text, max_length=target_max, min_length=target_min, do_sample=False)
-        summary = result[0]['summary_text'].strip()
-        # Ensure first letter is capitalized
-        if summary:
-            summary = summary[0].upper() + summary[1:]
-        return summary
-    except Exception as e:
-        return f"Error computing summary: {str(e)}"
+    # Score sentences
+    sentence_scores = dict()
+    for sentence in sentences:
+        words_in_sentence = word_tokenize(sentence.lower())
+        if len(words_in_sentence) > 40:
+            continue
+            
+        for word in words_in_sentence:
+            if word in freq_table:
+                if sentence in sentence_scores:
+                    sentence_scores[sentence] += freq_table[word]
+                else:
+                    sentence_scores[sentence] = freq_table[word]
+                    
+    # Select top N sentences
+    top_sentences = sorted(sentence_scores, key=sentence_scores.get, reverse=True)[:n]
+    
+    # Keep the original order by checking against original text sentences
+    summary = []
+    for sentence in sentences:
+        if sentence in top_sentences:
+            summary.append(sentence)
+            
+    return " ".join(summary)
 
 
 # Step 1: I/O helpers
