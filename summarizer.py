@@ -4,15 +4,21 @@ import nltk
 from nltk.corpus import stopwords
 from nltk.tokenize import word_tokenize, sent_tokenize
 
+import os
+
 def _ensure_nltk_resources():
+    nltk_data_dir = os.environ.get('NLTK_DATA', '/tmp/nltk_data')
+    if not os.path.exists(nltk_data_dir):
+        os.makedirs(nltk_data_dir)
+    nltk.data.path.append(nltk_data_dir)
     try:
         nltk.data.find('tokenizers/punkt_tab')
     except LookupError:
-        nltk.download('punkt_tab')
+        nltk.download('punkt_tab', download_dir=nltk_data_dir)
     try:
         nltk.data.find('corpora/stopwords')
     except LookupError:
-        nltk.download('stopwords')
+        nltk.download('stopwords', download_dir=nltk_data_dir)
 
 def summarise(text, n=3):
     """
